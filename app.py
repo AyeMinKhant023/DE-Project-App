@@ -1,6 +1,7 @@
 import os
 import socket
 import datetime
+import threading
 from flask import Flask, request, render_template_string, redirect, url_for
 import pymysql
 
@@ -168,6 +169,22 @@ HTML_TEMPLATE = """
             0% { transform: scale(0.95); opacity: 0.8; }
             50% { transform: scale(1.15); opacity: 1; }
             100% { transform: scale(0.95); opacity: 0.8; }
+        }
+
+        .btn-crash {
+            padding: 7px 14px;
+            background: rgba(244, 63, 94, 0.14);
+            color: var(--accent-rose);
+            border: 1px solid rgba(244, 63, 94, 0.4);
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-crash:hover {
+            background: rgba(244, 63, 94, 0.25);
         }
 
         /* 3-Tier Security Cards */
@@ -386,10 +403,13 @@ HTML_TEMPLATE = """
         <div class="telemetry-banner">
             <div class="telemetry-node">
                 <div class="pulse-dot"></div>
-                <span>Active Compute Node: <strong>{{ hostname }}</strong> (VPC Private App Tier)</span>
+                <span>Active {{ runtime_label }}: <strong>{{ hostname }}</strong> (VPC Private App Tier)</span>
             </div>
             <div class="telemetry-node" style="color: var(--text-muted);">
-                <span>Region: <strong>us-east-1</strong> | Multi-AZ ASG Fleet</span>
+                <span>Region: <strong>us-east-1</strong> | {{ fleet_label }}</span>
+                <form action="/simulate-crash" method="POST" style="margin: 0;">
+                    <button type="submit" class="btn-crash" title="Crashes this pod/process to demonstrate zero-downtime Kubernetes/ASG auto-healing">💥 Simulate Crash</button>
+                </form>
             </div>
         </div>
 
@@ -407,10 +427,10 @@ HTML_TEMPLATE = """
             <div class="tier-card">
                 <div class="tier-header">
                     <span class="tier-num">Tier 2 • Private App</span>
-                    <span class="tier-status">ISOLATED</span>
+                    <span class="tier-status">{{ tier2_badge }}</span>
                 </div>
-                <div class="tier-title">Auto Scaling Compute</div>
-                <div class="tier-desc">Zero public IPs. Multi-AZ private subnets executing self-healing Flask daemons managed by systemd (2 to 4 worker nodes).</div>
+                <div class="tier-title">{{ tier2_title }}</div>
+                <div class="tier-desc">{{ tier2_desc }}</div>
             </div>
 
             <div class="tier-card">
@@ -507,12 +527,22 @@ def index():
     except Exception as e:
         db_error = str(e)
 
+    is_eks = bool(os.environ.get('KUBERNETES_SERVICE_HOST'))
     return render_template_string(
         HTML_TEMPLATE,
         hostname=hostname,
         records=records,
         db_error=db_error,
-        db_host=DB_CONFIG['host']
+        db_host=DB_CONFIG['host'],
+        runtime_label='EKS Pod' if is_eks else 'Compute Node',
+        fleet_label='Amazon EKS Multi-AZ Pods' if is_eks else 'Multi-AZ ASG Fleet',
+        tier2_badge='EKS PODS' if is_eks else 'ISOLATED',
+        tier2_title='Amazon EKS Containers' if is_eks else 'Auto Scaling Compute',
+        tier2_desc=(
+            'Zero public IPs. Hardened non-root Docker pods running on Amazon EKS in private subnets with Kubernetes NetworkPolicies and 2-second self-healing.'
+            if is_eks else
+            'Zero public IPs. Multi-AZ private subnets executing self-healing Flask daemons managed by systemd (2 to 4 worker nodes).'
+        ),
     )
 
 @app.route('/add-event', methods=['POST'])
@@ -534,6 +564,26 @@ def add_event():
     except Exception as e:
         print(f"[INSERT ERROR] {e}")
 
+    return redirect(url_for('index'))
+
+@app.route('/simulate-crash', methods=['POST'])
+def simulate_crash():
+    hostname = socket.gethostname()
+    client_ip = request.headers.get('X-Forwarded-For', request.remote_addr).split(',')[0].strip()
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO audit_logs (event_type, details, source_ip) VALUES (%s, %s, %s);",
+            ('CHAOS_EVENT', f'Simulated crash on {hostname} (auto-healing triggered)', client_ip)
+        )
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        print(f"[CHAOS LOG ERROR] {e}")
+
+    print(f"[CHAOS] Triggering intentional exit on {hostname} for self-healing verification...")
+    threading.Timer(0.3, lambda: os._exit(1)).start()
     return redirect(url_for('index'))
 
 @app.route('/health')
