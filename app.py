@@ -394,7 +394,7 @@ HTML_TEMPLATE = """
                 </div>
             </div>
             <div class="author-meta">
-                Course: <strong>977-302 Digital Engineering Project II</strong><br>
+                Course: <strong>977-401 Digital Engineering Project II</strong><br>
                 Student: <strong>Aye Min Khant (6630613023)</strong>
             </div>
         </header>
