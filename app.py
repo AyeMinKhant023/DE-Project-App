@@ -2,10 +2,12 @@ import os
 import socket
 import datetime
 import threading
+import time
 from flask import Flask, request, render_template_string, redirect, url_for
 import pymysql
 
 app = Flask(__name__)
+PROCESS_STARTED = time.time()  # changes every time Kubernetes restarts the container
 
 # RDS Database Configuration
 DB_CONFIG = {
@@ -186,17 +188,23 @@ HTML_TEMPLATE = """
     </section>
 
     {% if crashed %}
-        {% if crashed == hostname %}
+        {% if crash_state == 'restarted' %}
+        <div class="notice n-ok">
+            <div class="ic"><svg class="i"><use href="#i-heart"/></svg></div>
+            <div><b>Back online &mdash; <span class="mono">{{ crashed }}</span> crashed and Kubernetes restarted it</b>
+                <div class="d">This page was served by the <b>new</b> process inside the same pod, started {{ restart_seconds }} s after the crash. Kubernetes keeps the pod name and replaces the dead container. The crash is recorded in the audit log below.</div></div>
+        </div>
+        {% elif crash_state == 'dying' %}
         <div class="notice n-warn">
             <div class="ic"><svg class="i"><use href="#i-clock"/></svg></div>
             <div><b>Crash triggered on <span class="mono">{{ crashed }}</span></b>
-                <div class="d">This pod is shutting down now. Refresh in a few seconds &mdash; the other replica will answer while Kubernetes restarts this one.</div></div>
+                <div class="d">This pod is shutting down right now. Refresh in a few seconds.</div></div>
         </div>
         {% else %}
         <div class="notice n-ok">
             <div class="ic"><svg class="i"><use href="#i-heart"/></svg></div>
             <div><b>Still online &mdash; <span class="mono">{{ crashed }}</span> crashed, <span class="mono">{{ hostname }}</span> took over</b>
-                <div class="d">Users were never cut off. Kubernetes is restarting the crashed pod automatically; the crash is recorded in the audit log below.</div></div>
+                <div class="d">The second copy of the app answered this request while Kubernetes restarts the crashed one. The crash is recorded in the audit log below.</div></div>
         </div>
         {% endif %}
     {% endif %}
@@ -299,10 +307,26 @@ def index():
         db_error = str(e)
 
     is_eks = bool(os.environ.get('KUBERNETES_SERVICE_HOST'))
+    crashed = request.args.get('crashed', '')[:80]
+    crash_state, restart_seconds = '', None
+    if crashed:
+        try:
+            crash_at = float(request.args.get('at', '0'))
+        except ValueError:
+            crash_at = 0.0
+        if crashed != hostname:
+            crash_state = 'other'
+        elif crash_at and PROCESS_STARTED > crash_at:
+            crash_state = 'restarted'
+            restart_seconds = round(PROCESS_STARTED - crash_at, 1)
+        else:
+            crash_state = 'dying'
     return render_template_string(
         HTML_TEMPLATE,
         hostname=hostname,
-        crashed=request.args.get('crashed', '')[:80],
+        crashed=crashed,
+        crash_state=crash_state,
+        restart_seconds=restart_seconds,
         records=records,
         db_error=db_error,
         db_host=DB_CONFIG['host'],
@@ -356,7 +380,13 @@ def simulate_crash():
 
     print(f"[CHAOS] Triggering intentional exit on {hostname} for self-healing verification...")
     threading.Timer(0.3, lambda: os._exit(1)).start()
-    return redirect(url_for('index', crashed=hostname))
+    return redirect(url_for('index', crashed=hostname, at=round(time.time(), 2)))
+
+@app.after_request
+def no_cache(resp):
+    # always show the live state, never a cached copy of the page
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
 
 @app.route('/health')
 def health():
