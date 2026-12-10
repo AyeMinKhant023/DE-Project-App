@@ -1,11 +1,12 @@
+import os
 import mysql.connector
 
-# YOUR DATABASE INFO
+# Database settings come from environment variables
 db_config = {
-    'user': 'admin',
-    'password': 'SuperSecurePass123!', # hide password later
-    'host': 'terraform-20260511044108602500000002.cw5g0yus0fsb.us-east-1.rds.amazonaws.com', # (RDS -> Databases -> Connectivity & security -> Endpoints -> Endpoint & port -> copy under Endpoint)
-    'database': 'DEProjectDB'
+    'user': os.environ.get('DB_USER', 'admin'),
+    'password': os.environ['DB_PASSWORD'],  # set DB_PASSWORD in your shell, never in code
+    'host': os.environ['DB_HOST'],          # RDS endpoint
+    'database': os.environ.get('DB_NAME', 'DEProjectDB'),
 }
 
 try:

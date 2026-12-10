@@ -10,8 +10,8 @@ app = Flask(__name__)
 # RDS Database Configuration
 DB_CONFIG = {
     'user': os.environ.get('DB_USER', 'admin'),
-    'password': os.environ.get('DB_PASSWORD', 'SuperSecurePass123!'),
-    'host': os.environ.get('DB_HOST', 'de-project-mysql-db.cw5g0yus0fsb.us-east-1.rds.amazonaws.com'),
+    'password': os.environ.get('DB_PASSWORD', ''),  # injected from the Kubernetes secret
+    'host': os.environ.get('DB_HOST', ''),
     'database': os.environ.get('DB_NAME', 'DEProjectDB'),
     'connect_timeout': 5
 }
@@ -52,461 +52,232 @@ HTML_TEMPLATE = """
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Enterprise Cloud Security Operations | DE Project</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <title>Automated Cloud Security · Live App</title>
     <style>
         :root {
-            --bg: #090d16;
-            --card-bg: rgba(17, 24, 39, 0.75);
-            --border: rgba(255, 255, 255, 0.08);
-            --border-hover: rgba(56, 189, 248, 0.3);
-            --text-primary: #f8fafc;
-            --text-muted: #94a3b8;
-            --accent-cyan: #38bdf8;
-            --accent-blue: #3b82f6;
-            --accent-emerald: #10b981;
-            --accent-rose: #f43f5e;
-            --accent-amber: #f59e0b;
+            --bg: #080c17; --surface: #0e1424; --surface-2: #131b2e;
+            --line: rgba(148,163,184,0.14); --line-2: rgba(148,163,184,0.24);
+            --text: #e8edf6; --muted: #8a97ac; --faint: #5b677c;
+            --accent: #6aa8ff; --ok: #34d399; --bad: #f87171; --warn: #fbbf24;
+            --mono: ui-monospace, "SF Mono", Menlo, monospace;
         }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--bg); color: var(--text);
+               font: 15px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+        body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+            background: radial-gradient(900px 500px at 85% -10%, rgba(106,168,255,0.09), transparent 60%),
+                        radial-gradient(700px 400px at -10% 110%, rgba(52,211,153,0.06), transparent 60%); }
+        .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 32px 64px; }
+        svg.i { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+        .mono { font-family: var(--mono); font-size: 0.86em; }
 
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-            font-family: 'Plus Jakarta Sans', sans-serif;
-        }
+        header { display: flex; justify-content: space-between; align-items: center; gap: 24px; margin-bottom: 22px; }
+        .brand { display: flex; align-items: center; gap: 14px; }
+        .mark { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; color: var(--accent);
+                background: linear-gradient(145deg, rgba(106,168,255,0.22), rgba(52,211,153,0.14)); border: 1px solid var(--line-2); }
+        .mark svg { width: 22px; height: 22px; }
+        h1 { margin: 0; font-size: 1.32rem; font-weight: 700; letter-spacing: -0.015em; }
+        .sub { color: var(--muted); font-size: 0.86rem; margin-top: 2px; }
+        .who { text-align: right; color: var(--muted); font-size: 0.84rem; line-height: 1.6; }
+        .who b { color: var(--text); font-weight: 600; }
 
-        body {
-            background-color: var(--bg);
-            background-image: 
-                radial-gradient(at 10% 20%, rgba(56, 189, 248, 0.08) 0px, transparent 50%),
-                radial-gradient(at 90% 80%, rgba(59, 130, 246, 0.08) 0px, transparent 50%);
-            color: var(--text-primary);
-            min-height: 100vh;
-            padding: 32px 24px;
-        }
+        .live { display: flex; justify-content: space-between; align-items: center; gap: 20px; background: var(--surface); border: 1px solid var(--line);
+                border-radius: 16px; padding: 16px 20px; margin-bottom: 18px; }
+        .live .l { display: flex; align-items: center; gap: 14px; min-width: 0; }
+        .pulse { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); flex: none; box-shadow: 0 0 0 0 rgba(52,211,153,0.6); animation: pulse 2s infinite; }
+        @keyframes pulse { 70% { box-shadow: 0 0 0 9px rgba(52,211,153,0); } 100% { box-shadow: 0 0 0 0 rgba(52,211,153,0); } }
+        .live .k { font-size: 0.74rem; font-weight: 600; color: var(--muted); }
+        .live .pod { font-family: var(--mono); font-size: 1rem; font-weight: 600; }
+        .live .r { display: flex; align-items: center; gap: 16px; color: var(--muted); font-size: 0.84rem; }
+        .btn-crash { display: inline-flex; align-items: center; gap: 8px; background: rgba(248,113,113,0.12); color: #fecaca; border: 0; border-radius: 10px;
+                     box-shadow: inset 0 0 0 1px rgba(248,113,113,0.45); padding: 10px 15px; font: inherit; font-weight: 650; font-size: 0.88rem; cursor: pointer; }
+        .btn-crash:hover { background: rgba(248,113,113,0.2); }
 
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-        }
+        .notice { display: flex; gap: 14px; align-items: center; border-radius: 14px; padding: 14px 18px; margin-bottom: 18px; font-size: 0.9rem; }
+        .notice .ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none; }
+        .notice b { font-weight: 650; }
+        .notice .d { color: var(--muted); font-size: 0.84rem; }
+        .n-ok { background: rgba(52,211,153,0.07); border: 1px solid rgba(52,211,153,0.35); }
+        .n-ok .ic { background: rgba(52,211,153,0.14); color: var(--ok); }
+        .n-warn { background: rgba(251,191,36,0.07); border: 1px solid rgba(251,191,36,0.35); }
+        .n-warn .ic { background: rgba(251,191,36,0.14); color: var(--warn); }
 
-        /* Top Header */
-        header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding-bottom: 24px;
-            border-bottom: 1px solid var(--border);
-            margin-bottom: 32px;
-        }
+        .tiers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 18px; }
+        .tier { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; }
+        .tier .top { display: flex; justify-content: space-between; align-items: center; }
+        .tier .no { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.07em; color: var(--faint); text-transform: uppercase; }
+        .tag { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; color: var(--ok); background: rgba(52,211,153,0.1); }
+        .tag::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+        .tier .t { display: flex; align-items: center; gap: 10px; font-size: 1.02rem; font-weight: 700; margin-top: 12px; }
+        .tier .t .ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--surface-2); border: 1px solid var(--line-2); color: var(--accent); }
+        .tier ul { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 6px; }
+        .tier li { display: flex; gap: 8px; color: var(--muted); font-size: 0.84rem; }
+        .tier li::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--faint); margin-top: 8px; flex: none; }
 
-        .brand-title {
-            font-size: 22px;
-            font-weight: 800;
-            letter-spacing: -0.5px;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
+        .grid { display: grid; grid-template-columns: 360px 1fr; gap: 14px; }
+        .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 22px; }
+        .eyebrow { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; color: var(--accent); text-transform: uppercase; }
+        h2 { margin: 3px 0 4px; font-size: 1.08rem; font-weight: 700; }
+        .lead { margin: 0 0 16px; color: var(--muted); font-size: 0.86rem; }
+        label { display: block; font-size: 0.76rem; font-weight: 600; color: var(--muted); margin: 0 0 6px; }
+        select, input[type=text] { width: 100%; background: var(--surface-2); color: var(--text); border: 1px solid var(--line-2); border-radius: 10px;
+                                   padding: 11px 12px; font: inherit; font-size: 0.9rem; margin-bottom: 14px; outline: none; }
+        select:focus, input[type=text]:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(106,168,255,0.15); }
+        .btn { width: 100%; display: inline-flex; justify-content: center; align-items: center; gap: 9px; background: var(--accent); color: #06122a; border: 0;
+               border-radius: 10px; padding: 12px 16px; font: inherit; font-weight: 700; font-size: 0.92rem; cursor: pointer; }
+        .btn:hover { background: #82b6ff; }
+        .hint { color: var(--faint); font-size: 0.76rem; margin-top: 10px; }
 
-        .brand-badge {
-            background: rgba(56, 189, 248, 0.15);
-            color: var(--accent-cyan);
-            border: 1px solid rgba(56, 189, 248, 0.3);
-            font-size: 11px;
-            padding: 4px 10px;
-            border-radius: 9999px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        .author-meta {
-            font-size: 13px;
-            color: var(--text-muted);
-            text-align: right;
-        }
-
-        .author-meta strong {
-            color: var(--text-primary);
-        }
-
-        /* Live Worker Telemetry Banner */
-        .telemetry-banner {
-            background: linear-gradient(90deg, rgba(30, 41, 59, 0.8), rgba(15, 23, 42, 0.9));
-            border: 1px solid var(--border);
-            border-left: 4px solid var(--accent-cyan);
-            padding: 16px 20px;
-            border-radius: 12px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 32px;
-            backdrop-filter: blur(12px);
-        }
-
-        .telemetry-node {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 13px;
-        }
-
-        .pulse-dot {
-            width: 10px;
-            height: 10px;
-            background-color: var(--accent-emerald);
-            border-radius: 50%;
-            box-shadow: 0 0 10px var(--accent-emerald);
-            animation: pulse 2s infinite;
-        }
-
-        @keyframes pulse {
-            0% { transform: scale(0.95); opacity: 0.8; }
-            50% { transform: scale(1.15); opacity: 1; }
-            100% { transform: scale(0.95); opacity: 0.8; }
-        }
-
-        .btn-crash {
-            padding: 7px 14px;
-            background: rgba(244, 63, 94, 0.14);
-            color: var(--accent-rose);
-            border: 1px solid rgba(244, 63, 94, 0.4);
-            border-radius: 8px;
-            font-size: 12px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-
-        .btn-crash:hover {
-            background: rgba(244, 63, 94, 0.25);
-        }
-
-        /* 3-Tier Security Cards */
-        .tier-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
-            gap: 20px;
-            margin-bottom: 36px;
-        }
-
-        .tier-card {
-            background: var(--card-bg);
-            border: 1px solid var(--border);
-            border-radius: 14px;
-            padding: 20px;
-            transition: all 0.25s ease;
-            backdrop-filter: blur(10px);
-        }
-
-        .tier-card:hover {
-            border-color: var(--border-hover);
-            transform: translateY(-2px);
-        }
-
-        .tier-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 12px;
-        }
-
-        .tier-num {
-            font-size: 11px;
-            font-weight: 700;
-            color: var(--text-muted);
-            letter-spacing: 0.5px;
-            text-transform: uppercase;
-        }
-
-        .tier-status {
-            font-size: 11px;
-            font-weight: 700;
-            padding: 2px 8px;
-            border-radius: 6px;
-            background: rgba(16, 185, 129, 0.15);
-            color: var(--accent-emerald);
-            border: 1px solid rgba(16, 185, 129, 0.3);
-        }
-
-        .tier-title {
-            font-size: 16px;
-            font-weight: 700;
-            margin-bottom: 6px;
-        }
-
-        .tier-desc {
-            font-size: 13px;
-            color: var(--text-muted);
-            line-height: 1.5;
-        }
-
-        /* Two Column Layout */
-        .content-grid {
-            display: grid;
-            grid-template-columns: 1fr 2fr;
-            gap: 24px;
-            margin-bottom: 36px;
-        }
-
-        @media (max-width: 900px) {
-            .content-grid { grid-template-columns: 1fr; }
-        }
-
-        .glass-panel {
-            background: var(--card-bg);
-            border: 1px solid var(--border);
-            border-radius: 16px;
-            padding: 24px;
-            backdrop-filter: blur(12px);
-        }
-
-        .panel-header {
-            font-size: 16px;
-            font-weight: 700;
-            margin-bottom: 18px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        /* Forms & Inputs */
-        .form-group {
-            margin-bottom: 16px;
-        }
-
-        label {
-            display: block;
-            font-size: 12px;
-            font-weight: 600;
-            color: var(--text-muted);
-            margin-bottom: 6px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        input[type="text"], select {
-            width: 100%;
-            background: rgba(15, 23, 42, 0.7);
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            padding: 10px 14px;
-            color: var(--text-primary);
-            font-size: 14px;
-            outline: none;
-            transition: border 0.2s;
-        }
-
-        input[type="text"]:focus, select:focus {
-            border-color: var(--accent-cyan);
-        }
-
-        .btn-submit {
-            width: 100%;
-            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-blue));
-            color: #041026;
-            font-weight: 700;
-            font-size: 14px;
-            padding: 12px;
-            border-radius: 8px;
-            border: none;
-            cursor: pointer;
-            transition: opacity 0.2s;
-            margin-top: 8px;
-        }
-
-        .btn-submit:hover {
-            opacity: 0.92;
-        }
-
-        /* Data Table */
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 13px;
-        }
-
-        th {
-            text-align: left;
-            padding: 12px 14px;
-            color: var(--text-muted);
-            font-weight: 600;
-            border-bottom: 1px solid var(--border);
-            text-transform: uppercase;
-            font-size: 11px;
-            letter-spacing: 0.5px;
-        }
-
-        td {
-            padding: 14px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
-            color: var(--text-primary);
-        }
-
-        tr:hover td {
-            background: rgba(255, 255, 255, 0.02);
-        }
-
-        .event-tag {
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 11px;
-            font-weight: 600;
-            padding: 3px 8px;
-            border-radius: 4px;
-            background: rgba(56, 189, 248, 0.1);
-            color: var(--accent-cyan);
-            border: 1px solid rgba(56, 189, 248, 0.25);
-        }
-
-        .db-status-bar {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            font-size: 12px;
-            color: var(--text-muted);
-            margin-top: 16px;
-            padding-top: 12px;
-            border-top: 1px solid var(--border);
-        }
-
-        .db-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 12px;
-        }
+        table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+        th { text-align: left; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--faint); padding: 8px 10px; border-bottom: 1px solid var(--line); }
+        td { padding: 11px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+        tbody tr:last-child td { border-bottom: 0; }
+        tbody tr:first-child td { animation: hl 2.4s ease; }
+        @keyframes hl { from { background: rgba(106,168,255,0.12); } to { background: transparent; } }
+        td.num, td.ts { font-family: var(--mono); font-size: 0.78rem; color: var(--faint); white-space: nowrap; }
+        .ev { display: inline-block; font-family: var(--mono); font-size: 0.72rem; font-weight: 600; padding: 3px 8px; border-radius: 6px;
+              background: rgba(106,168,255,0.1); color: #bcd5ff; white-space: nowrap; }
+        .ev.CHAOS_EVENT { background: rgba(248,113,113,0.12); color: #fecaca; }
+        .ev.SYSTEM_INIT { background: rgba(148,163,184,0.1); color: var(--muted); }
+        .foot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--faint); font-size: 0.78rem; }
+        .foot b { color: var(--muted); font-weight: 600; }
+        .err { background: rgba(248,113,113,0.08); border: 1px solid rgba(248,113,113,0.35); color: #fecaca; padding: 14px 16px; border-radius: 12px; font-size: 0.86rem; }
     </style>
 </head>
 <body>
-    <div class="container">
-        <!-- Header -->
-        <header>
+<svg width="0" height="0" style="position:absolute">
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></symbol>
+    <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3L5 13h6l-1 8 8-10h-6z"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M3 12h4l2-5 4 10 2-5h6"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+</svg>
+<div class="wrap">
+    <header>
+        <div class="brand">
+            <div class="mark"><svg class="i"><use href="#i-shield"/></svg></div>
             <div>
-                <div class="brand-title">
-                    🛡️ Automated Cloud Security Platform
-                    <span class="brand-badge">Project II</span>
-                </div>
-            </div>
-            <div class="author-meta">
-                Course: <strong>977-401 Digital Engineering Project II</strong><br>
-                Student: <strong>Aye Min Khant (6630613023)</strong>
-            </div>
-        </header>
-
-        <!-- Live Infrastructure Node Banner -->
-        <div class="telemetry-banner">
-            <div class="telemetry-node">
-                <div class="pulse-dot"></div>
-                <span>Active {{ runtime_label }}: <strong>{{ hostname }}</strong> (VPC Private App Tier)</span>
-            </div>
-            <div class="telemetry-node" style="color: var(--text-muted);">
-                <span>Region: <strong>us-east-1</strong> | {{ fleet_label }}</span>
-                <form action="/simulate-crash" method="POST" style="margin: 0;">
-                    <button type="submit" class="btn-crash" title="Crashes this pod/process to demonstrate zero-downtime Kubernetes/ASG auto-healing">💥 Simulate Crash</button>
-                </form>
+                <h1>Automated Cloud Security</h1>
+                <div class="sub">Live application &middot; running on AWS {{ 'Amazon EKS' if runtime_label == 'EKS Pod' else 'EC2 Auto Scaling' }} &middot; us-east-1</div>
             </div>
         </div>
+        <div class="who">
+            <b>977-401 Digital Engineering Project II</b><br>
+            Aye Min Khant (6630613023)
+        </div>
+    </header>
 
-        <!-- 3-Tier Security Architecture (Aligned with Reference Architecture) -->
-        <div class="tier-grid">
-            <div class="tier-card">
-                <div class="tier-header">
-                    <span class="tier-num">Tier 1 • Public Ingress</span>
-                    <span class="tier-status">WAF ACTIVE</span>
-                </div>
-                <div class="tier-title">ALB & AWS WAF v2</div>
-                <div class="tier-desc">Public entry across AZ-1a/1b terminating port 80. Protected by AWS WAF v2 WebACL for Layer 7 inspection (OWASP Top 10, SQLi, and 100 req/5min rate limiting).</div>
-            </div>
-
-            <div class="tier-card">
-                <div class="tier-header">
-                    <span class="tier-num">Tier 2 • Private App</span>
-                    <span class="tier-status">{{ tier2_badge }}</span>
-                </div>
-                <div class="tier-title">{{ tier2_title }}</div>
-                <div class="tier-desc">{{ tier2_desc }}</div>
-            </div>
-
-            <div class="tier-card">
-                <div class="tier-header">
-                    <span class="tier-num">Tier 3 • Persistence</span>
-                    <span class="tier-status">KMS ENCRYPTED</span>
-                </div>
-                <div class="tier-title">Air-Gapped RDS MySQL</div>
-                <div class="tier-desc">Dedicated DB subnets with zero internet route. Hardened MySQL storage encrypted at rest via AWS KMS Customer Managed Key (CMK).</div>
+    <section class="live">
+        <div class="l">
+            <span class="pulse"></span>
+            <div>
+                <div class="k">This page was served by {{ runtime_label }}</div>
+                <div class="pod">{{ hostname }}</div>
             </div>
         </div>
+        <div class="r">
+            <span>{{ fleet_label }} &middot; private subnets</span>
+            <form action="/simulate-crash" method="POST" style="margin:0">
+                <button type="submit" class="btn-crash" title="Crashes this pod on purpose to show Kubernetes self-healing"><svg class="i"><use href="#i-bolt"/></svg>Simulate crash</button>
+            </form>
+        </div>
+    </section>
 
-        <!-- Main Workspace Grid -->
-        <div class="content-grid">
-            <!-- Left: Record Insertion Form -->
-            <div class="glass-panel">
-                <div class="panel-header">📝 Append Audit Event</div>
-                <form action="/add-event" method="POST">
-                    <div class="form-group">
-                        <label for="event_type">Event Classification</label>
-                        <select name="event_type" id="event_type">
-                            <option value="USER_LOGIN">User Access Verification</option>
-                            <option value="PERIMETER_CHECK">WAF Rule Verification</option>
-                            <option value="DATA_PERSISTENCE">KMS Storage Audit</option>
-                            <option value="COMPLIANCE_SCAN">CIS Benchmark Validation</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label for="details">Log Details / Payload</label>
-                        <input type="text" name="details" id="details" placeholder="Enter log payload or description..." required>
-                    </div>
-                    <button type="submit" class="btn-submit">🔒 Secure Parameterized Write</button>
-                </form>
-            </div>
+    {% if crashed %}
+        {% if crashed == hostname %}
+        <div class="notice n-warn">
+            <div class="ic"><svg class="i"><use href="#i-clock"/></svg></div>
+            <div><b>Crash triggered on <span class="mono">{{ crashed }}</span></b>
+                <div class="d">This pod is shutting down now. Refresh in a few seconds &mdash; the other replica will answer while Kubernetes restarts this one.</div></div>
+        </div>
+        {% else %}
+        <div class="notice n-ok">
+            <div class="ic"><svg class="i"><use href="#i-heart"/></svg></div>
+            <div><b>Still online &mdash; <span class="mono">{{ crashed }}</span> crashed, <span class="mono">{{ hostname }}</span> took over</b>
+                <div class="d">Users were never cut off. Kubernetes is restarting the crashed pod automatically; the crash is recorded in the audit log below.</div></div>
+        </div>
+        {% endif %}
+    {% endif %}
 
-            <!-- Right: Live Database Table -->
-            <div class="glass-panel">
-                <div class="panel-header">🗄️ Persistence Tier (KMS Encrypted Storage)</div>
-                {% if db_error %}
-                    <div style="background: rgba(244, 63, 94, 0.15); border: 1px solid var(--accent-rose); color: var(--accent-rose); padding: 16px; border-radius: 8px; font-size: 13px;">
-                        ⚠️ <strong>Database Connection Pending:</strong> {{ db_error }}
-                    </div>
-                {% else %}
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>ID</th>
-                                <th>Classification</th>
-                                <th>Payload Summary</th>
-                                <th>Source IP</th>
-                                <th>Timestamp (UTC)</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for row in records %}
-                            <tr>
-                                <td style="font-family: 'JetBrains Mono', monospace; color: var(--text-muted);">#{{ row[0] }}</td>
-                                <td><span class="event-tag">{{ row[1] }}</span></td>
-                                <td>{{ row[2] }}</td>
-                                <td style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--text-muted);">{{ row[3] }}</td>
-                                <td style="font-size: 12px; color: var(--text-muted);">{{ row[4] }}</td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                {% endif %}
+    <section class="tiers">
+        <div class="tier">
+            <div class="top"><span class="no">Tier 1 &middot; Public edge</span><span class="tag">Firewall on</span></div>
+            <div class="t"><span class="ic"><svg class="i"><use href="#i-shield"/></svg></span>Load balancer + AWS WAF</div>
+            <ul>
+                <li>Only public entry point, across 2 availability zones</li>
+                <li>Blocks SQL injection and cross-site scripting</li>
+                <li>Rate limit: 100 requests / 5 min per IP</li>
+            </ul>
+        </div>
+        <div class="tier">
+            <div class="top"><span class="no">Tier 2 &middot; Private app</span><span class="tag">{{ tier2_badge }}</span></div>
+            <div class="t"><span class="ic"><svg class="i"><use href="#i-box"/></svg></span>{{ tier2_title }}</div>
+            <ul>
+                {% for line in tier2_points %}<li>{{ line }}</li>{% endfor %}
+            </ul>
+        </div>
+        <div class="tier">
+            <div class="top"><span class="no">Tier 3 &middot; Data</span><span class="tag">Encrypted</span></div>
+            <div class="t"><span class="ic"><svg class="i"><use href="#i-db"/></svg></span>RDS MySQL 8.4</div>
+            <ul>
+                <li>Own subnets with no route to the internet</li>
+                <li>AES-256 encryption with an AWS KMS key</li>
+                <li>Key rotates automatically every year</li>
+            </ul>
+        </div>
+    </section>
 
-                <div class="db-status-bar">
-                    <div class="db-badge">
-                        <span>Target: <strong>{{ db_host }}</strong></span>
-                    </div>
-                    <span>Encryption: <strong>AES-256 (KMS CMK)</strong></span>
-                </div>
+    <section class="grid">
+        <div class="card">
+            <div class="eyebrow">Write test</div>
+            <h2>Add an audit event</h2>
+            <p class="lead">Saves a row through the private network into the encrypted database.</p>
+            <form action="/add-event" method="POST">
+                <label for="event_type">Event type</label>
+                <select name="event_type" id="event_type">
+                    <option value="USER_LOGIN">User access check</option>
+                    <option value="PERIMETER_CHECK">Firewall rule check</option>
+                    <option value="DATA_PERSISTENCE">Encryption audit</option>
+                    <option value="COMPLIANCE_SCAN">Compliance scan</option>
+                </select>
+                <label for="details">Details</label>
+                <input type="text" name="details" id="details" placeholder="e.g. Final defense live demo" required>
+                <button type="submit" class="btn"><svg class="i"><use href="#i-lock"/></svg>Save securely</button>
+            </form>
+            <div class="hint">Uses a parameterized query, so input is never executed as SQL.</div>
+        </div>
+
+        <div class="card">
+            <div class="eyebrow">Tier 3 &middot; live data</div>
+            <h2>Audit log</h2>
+            <p class="lead">Latest 10 rows read from the encrypted RDS database.</p>
+            {% if db_error %}
+                <div class="err"><b>Database not reachable yet.</b> {{ db_error }}</div>
+            {% else %}
+            <table>
+                <thead><tr><th>#</th><th>Event</th><th>Details</th><th>Source IP</th><th>Time (UTC)</th></tr></thead>
+                <tbody>
+                {% for row in records %}
+                    <tr>
+                        <td class="num">{{ row[0] }}</td>
+                        <td><span class="ev {{ row[1] }}">{{ row[1] }}</span></td>
+                        <td>{{ row[2] }}</td>
+                        <td class="num">{{ 'system' if row[3] == '127.0.0.1' else row[3] }}</td>
+                        <td class="ts">{{ row[4] }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% endif %}
+            <div class="foot">
+                <span>Database <b class="mono">{{ db_host }}</b></span>
+                <span>Storage <b>AES-256 &middot; KMS customer-managed key</b></span>
             </div>
         </div>
-    </div>
+    </section>
+</div>
 </body>
 </html>
 """
@@ -531,17 +302,18 @@ def index():
     return render_template_string(
         HTML_TEMPLATE,
         hostname=hostname,
+        crashed=request.args.get('crashed', '')[:80],
         records=records,
         db_error=db_error,
         db_host=DB_CONFIG['host'],
         runtime_label='EKS Pod' if is_eks else 'Compute Node',
-        fleet_label='Amazon EKS Multi-AZ Pods' if is_eks else 'Multi-AZ ASG Fleet',
-        tier2_badge='EKS PODS' if is_eks else 'ISOLATED',
-        tier2_title='Amazon EKS Containers' if is_eks else 'Auto Scaling Compute',
-        tier2_desc=(
-            'Zero public IPs. Hardened non-root Docker pods running on Amazon EKS in private subnets with Kubernetes NetworkPolicies and 2-second self-healing.'
+        fleet_label='2 replicas on Amazon EKS' if is_eks else 'Multi-AZ Auto Scaling group',
+        tier2_badge='Self-healing' if is_eks else 'Isolated',
+        tier2_title='Amazon EKS containers' if is_eks else 'Auto Scaling compute',
+        tier2_points=(
+            ['No public IP addresses', 'Non-root containers, zero-trust network policy', 'Crashed pods restart automatically']
             if is_eks else
-            'Zero public IPs. Multi-AZ private subnets executing self-healing Flask daemons managed by systemd (2 to 4 worker nodes).'
+            ['No public IP addresses', 'Private subnets in 2 availability zones', 'Unhealthy servers replaced automatically']
         ),
     )
 
@@ -584,7 +356,7 @@ def simulate_crash():
 
     print(f"[CHAOS] Triggering intentional exit on {hostname} for self-healing verification...")
     threading.Timer(0.3, lambda: os._exit(1)).start()
-    return redirect(url_for('index'))
+    return redirect(url_for('index', crashed=hostname))
 
 @app.route('/health')
 def health():
