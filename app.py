@@ -194,17 +194,11 @@ HTML_TEMPLATE = """
             <div><b>Back online &mdash; <span class="mono">{{ crashed }}</span> crashed and Kubernetes restarted it</b>
                 <div class="d">This page was served by the <b>new</b> process inside the same pod, started {{ restart_seconds }} s after the crash. Kubernetes keeps the pod name and replaces the dead container. The crash is recorded in the audit log below.</div></div>
         </div>
-        {% elif crash_state == 'dying' %}
+        {% else %}
         <div class="notice n-warn">
             <div class="ic"><svg class="i"><use href="#i-clock"/></svg></div>
             <div><b>Crash triggered on <span class="mono">{{ crashed }}</span></b>
-                <div class="d">This pod is shutting down right now. Refresh in a few seconds.</div></div>
-        </div>
-        {% else %}
-        <div class="notice n-ok">
-            <div class="ic"><svg class="i"><use href="#i-heart"/></svg></div>
-            <div><b>Still online &mdash; <span class="mono">{{ crashed }}</span> crashed, <span class="mono">{{ hostname }}</span> took over</b>
-                <div class="d">The second copy of the app answered this request while Kubernetes restarts the crashed one. The crash is recorded in the audit log below.</div></div>
+                <div class="d">This pod is shutting down now. Refresh in a few seconds &mdash; the other replica will answer while Kubernetes restarts this one.</div></div>
         </div>
         {% endif %}
     {% endif %}
